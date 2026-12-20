@@ -14,6 +14,9 @@ from aiogram.types import (
 
 logging.basicConfig(level=logging.INFO)
 
+# Tokenni kodga yozmang: muhit o'zgaruvchisi BOT_TOKEN ga kiriting.
+# Pydroid'da sinash uchun ikkinchi qator o'rniga vaqtincha yozishingiz mumkin,
+# lekin GitHub'ga yuklashdan oldin uni o'chiring.
 TOKEN = '9021755533:AAET2nXh_7jRQyVkSxfMMUX2iABhJDxSHxc'
 ADMIN = 'boezl'
 KANAL = 'tengebankim'
@@ -128,7 +131,6 @@ def pastki_klaviatura():
     return ReplyKeyboardMarkup(
         keyboard=[
             [K(text="📋 Menyu")],
-            [K(text="🎬 Kino")],
             [K(text="💰 Balans")],
             [K(text="👤 Owner"), K(text="✅ Isbot kanal")],
         ],
@@ -139,6 +141,7 @@ def pastki_klaviatura():
 def main_menu():
     rows = [[B(text=v[0], callback_data=k)] for k, v in BOLIMLAR.items()]
     rows.append([B(text="🔥 PUBG Popularity", callback_data="pop")])
+    rows.append([B(text="🎬 Kino", callback_data="kino")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -238,15 +241,15 @@ async def isbot(m: types.Message, state: FSMContext):
 
 
 # ---------------- KINO ----------------
-@dp.message(F.text == "🎬 Kino")
-async def kino(m: types.Message, state: FSMContext):
-    await state.clear()
-    yoq = await obuna_yoq(m.from_user.id)
+@dp.callback_query(F.data == "kino")
+async def kino(c: types.CallbackQuery, state: FSMContext):
+    yoq = await obuna_yoq(c.from_user.id)
     if yoq:
-        await asosiy(m, m.from_user.id)
+        await c.answer("Avval kanalga obuna bo'ling ❌", show_alert=True)
         return
     await state.set_state(KinoS.kod)
-    await m.answer("🎬 Kino kodini yuboring:")
+    await c.message.answer("🎬 Kino kodini yuboring:")
+    await c.answer()
 
 
 @dp.message(KinoS.kod, F.text)
