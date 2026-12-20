@@ -5,7 +5,7 @@ import html
 import os
 
 from aiogram import Bot, Dispatcher, F, types
-from aiogram.filters import Command
+from aiogram.filters import Command, CommandObject
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (
@@ -29,7 +29,7 @@ KARTA_RAQAM = "5614 6817 1503 8380"   # o'zingiz yozing
 KARTA_EGASI = "O.H"
 
 # Majburiy obuna kanallari (@ siz). Kerak bo'lsa yana qo'shing
-MAJBURIY = ['e_bolimining_marvaridi_3_fasl_2']
+MAJBURIY = ['tengebankim']
 
 PROFIL = f"https://t.me/{ADMIN}"
 KANAL_LINK = f"https://t.me/{KANAL}"
@@ -55,6 +55,22 @@ VPNLAR = {
     },
 }
 
+# Sotiladigan nomerlar. Yangi nomer qo'shish uchun ro'yxatga yana bir qator yozing
+# (id har bir nomer uchun boshqacha bo'lsin). Har bir nomer faqat 1 marta sotiladi.
+NOMERLAR = {
+    "spam": [
+        {"id": "bd1", "davlat": "Bangladesh", "bayroq": "🇧🇩", "raqam": "+8801622018233", "narx": 3000},
+    ],
+    "spamsiz": [
+        {"id": "us1", "davlat": "AQSh", "bayroq": "🇺🇸", "raqam": "+17473803275", "narx": 7000},
+    ],
+}
+NOMER_TUR = {"spam": "⚠️ Spamli nomerlar", "spamsiz": "✅ Spamsiz nomerlar"}
+
+# Referal sozlamalari
+REF_STARS = 2                      # har bir yangi odam uchun
+YECH_VARIANTLAR = [15, 25, 50, 100]  # yechish miqdorlari (eng kichigi = minimal)
+
 DB_FILE = "db.json"
 
 SALOM = (
@@ -67,7 +83,9 @@ SALOM = (
     "🔥 PUBG Popularity\n"
     "🎬 Kinolar\n"
     "🤖 Bot yasab berish\n"
-    "🌐 VPN\n\n"
+    "🌐 VPN\n"
+    "📱 Nomer sotib olish\n"
+    "👥 Referal (Stars ishlash)\n\n"
     "✅ Qulay narxlar\n"
     "✅ Tez va ishonchli xizmat\n\n"
     "Kerakli xizmatni quyidan tanlang 👇"
@@ -111,11 +129,15 @@ def load():
             d.setdefault("balans", {})
             d.setdefault("users", [])
             d.setdefault("sotib", {})
+            d.setdefault("ref_stars", {})
+            d.setdefault("ref_soni", {})
+            d.setdefault("nomer_sotilgan", [])
             d.setdefault("admin_id", None)
             return d
         except Exception as e:
             logging.warning(f"db.json o'qib bo'lmadi: {e}")
-    return {"kinolar": {}, "balans": {}, "users": [], "sotib": {}, "admin_id": None}
+    return {"kinolar": {}, "balans": {}, "users": [], "sotib": {}, "ref_stars": {}, "ref_soni": {},
+            "nomer_sotilgan": [], "admin_id": None}
 
 
 def save():
@@ -173,6 +195,8 @@ def main_menu():
         [B(text="🎬 Kino", callback_data="kino")],
         [B(text="🤖 Bot yasab berish", callback_data="botyasash")],
         [B(text="🌐 VPN olish", callback_data="vpn")],
+        [B(text="📱 Nomer sotib olish", callback_data="nomer")],
+        [B(text="👥 Referal", callback_data="ref")],
     ])
 
 
@@ -260,12 +284,26 @@ async def asosiy(msg: types.Message, user_id: int):
 
 # ---------------- ASOSIY BUYRUQLAR ----------------
 @dp.message(Command("start"))
-async def start(m: types.Message, state: FSMContext):
+async def start(m: types.Message, state: FSMContext, command: CommandObject):
     await state.clear()
-    if m.from_user.id not in DB["users"]:
-        DB["users"].append(m.from_user.id)
+    uid = m.from_user.id
+    if uid not in DB["users"]:
+        DB["users"].append(uid)
+        arg = command.args or ""
+        if arg.startswith("ref_") and arg[4:].isdigit():
+            ref = int(arg[4:])
+            if ref != uid and ref in DB["users"]:
+                r = str(ref)
+                DB["ref_stars"][r] = DB["ref_stars"].get(r, 0) + REF_STARS
+                DB["ref_soni"][r] = DB["ref_soni"].get(r, 0) + 1
+                try:
+                    await bot.send_message(
+                        ref, f"🎉 Yangi odam sizning havolangiz orqali keldi!\n"
+                             f"+{REF_STARS} ⭐ | Balans: {DB['ref_stars'][r]} ⭐")
+                except Exception:
+                    pass
         save()
-    await asosiy(m, m.from_user.id)
+    await asosiy(m, uid)
 
 
 @dp.message(F.text == "📋 Menyu")
@@ -395,15 +433,16 @@ async def topup(c: types.CallbackQuery, state: FSMContext):
     await c.answer()
 
 
-@dp.message(TopupS.chek, F.photo)
+@dp.message(TopupS.chek, F.photo | F.document)
 async def chek(m: types.Message, state: FSMContext):
+    cap = f"🧾 Yangi chek\nID: {m.from_user.id}\n@{m.from_user.username or '-'}"
     try:
-        await bot.send_photo(
-            ADMIN_ID, m.photo[-1].file_id,
-            caption=f"🧾 Yangi chek\nID: {m.from_user.id}\n@{m.from_user.username or '-'}",
-        )
+        if m.photo:
+            await bot.send_photo(ADMIN_ID, m.photo[-1].file_id, caption=cap)
+        else:
+            await bot.send_document(ADMIN_ID, m.document.file_id, caption=cap)
     except Exception as e:
-        logging.warning(f"Chekni adminga yuborib bo'lmadi: {e}")
+        logging.error(f"CHEK ADMINGA YUBORILMADI (ADMIN_ID={ADMIN_ID}): {e}")
         await m.answer("❌ Chekni yuborib bo'lmadi. Keyinroq urinib ko'ring yoki owner bilan bog'laning.")
         return
     await state.clear()
@@ -630,6 +669,192 @@ async def vpn_tasdiq(c: types.CallbackQuery):
     await c.answer()
 
 
+# ---------------- NOMER SOTIB OLISH ----------------
+def nomer_topish(nid):
+    for lst in NOMERLAR.values():
+        for n in lst:
+            if n["id"] == nid:
+                return n
+    return None
+
+
+@dp.callback_query(F.data == "nomer")
+async def nomer(c: types.CallbackQuery):
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [B(text=NOMER_TUR["spam"], callback_data="nm_spam")],
+        [B(text=NOMER_TUR["spamsiz"], callback_data="nm_spamsiz")],
+        [B(text="⬅️ Orqaga", callback_data="back")],
+    ])
+    await c.message.edit_text("📱 Nomer sotib olish\n\nTurini tanlang 👇", reply_markup=kb)
+    await c.answer()
+
+
+@dp.callback_query(F.data.in_(["nm_spam", "nm_spamsiz"]))
+async def nomer_royxat(c: types.CallbackQuery):
+    tur = c.data[3:]
+    rows = []
+    for n in NOMERLAR[tur]:
+        if n["id"] in DB["nomer_sotilgan"]:
+            rows.append([B(text=f"{n['bayroq']} {n['davlat']} — ❌ Sotilgan", callback_data="noop")])
+        else:
+            rows.append([B(text=f"{n['bayroq']} {n['davlat']} — {som(n['narx'])} so'm",
+                           callback_data=f"nb_{n['id']}")])
+    rows.append([B(text="⬅️ Orqaga", callback_data="nomer")])
+    await c.message.edit_text(f"{NOMER_TUR[tur]}\n\nDavlatni tanlang 👇",
+                              reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+    await c.answer()
+
+
+@dp.callback_query(F.data.startswith("nb_"))
+async def nomer_tanla(c: types.CallbackQuery):
+    nid = c.data[3:]
+    n = nomer_topish(nid)
+    if not n or nid in DB["nomer_sotilgan"]:
+        await c.answer("Bu nomer sotilgan ❌", show_alert=True)
+        return
+    bal = DB["balans"].get(str(c.from_user.id), 0)
+    nom = f"{n['bayroq']} {n['davlat']} — {som(n['narx'])} so'm"
+    if bal < n["narx"]:
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [B(text="➕ Balans to'ldirish", callback_data="topup")],
+            [B(text="⬅️ Orqaga", callback_data="nomer")],
+        ])
+        text = (f"📱 {nom}\n\n💰 Balansingiz: {som(bal)} so'm\n"
+                "❌ Balans yetarli emas. Avval balansni to'ldiring.")
+    else:
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [B(text=f"✅ Tasdiqlash — {som(n['narx'])} so'm", callback_data=f"nbok_{nid}")],
+            [B(text="❌ Bekor qilish", callback_data="nomer")],
+        ])
+        text = (f"📱 {nom}\n\n💰 Balansingiz: {som(bal)} so'm\n\n"
+                f"Balansdan {som(n['narx'])} so'm yechiladi. Tasdiqlaysizmi?")
+    await c.message.edit_text(text, reply_markup=kb)
+    await c.answer()
+
+
+@dp.callback_query(F.data.startswith("nbok_"))
+async def nomer_tasdiq(c: types.CallbackQuery):
+    nid = c.data[5:]
+    n = nomer_topish(nid)
+    if not n or nid in DB["nomer_sotilgan"]:
+        await c.answer("Bu nomer sotilgan ❌", show_alert=True)
+        return
+    uid = str(c.from_user.id)
+    bal = DB["balans"].get(uid, 0)
+    if bal < n["narx"]:
+        await c.answer("Balans yetarli emas ❌", show_alert=True)
+        return
+
+    DB["balans"][uid] = bal - n["narx"]
+    DB["nomer_sotilgan"].append(nid)
+    save()
+
+    await c.message.edit_text(
+        f"✅ To'lov qabul qilindi: {som(n['narx'])} so'm yechildi.\n"
+        f"💰 Qolgan balans: {som(DB['balans'][uid])} so'm")
+    kb = InlineKeyboardMarkup(inline_keyboard=[[B(text="👤 Owner", url=PROFIL)]])
+    await c.message.answer(
+        f"📱 <b>Sizning nomeringiz</b>\n{n['bayroq']} {n['davlat']}\n\n"
+        f"<code>{html.escape(n['raqam'])}</code>\n\n"
+        "SMS kodni olish uchun egaga yozing 👇",
+        parse_mode="HTML", reply_markup=kb,
+    )
+    try:
+        await bot.send_message(
+            ADMIN_ID,
+            f"📱 Nomer sotildi: {n['bayroq']} {n['raqam']} — {som(n['narx'])} so'm\n"
+            f"ID: {c.from_user.id}\n@{c.from_user.username or '-'}")
+    except Exception:
+        pass
+    await c.answer()
+
+
+# ---------------- REFERAL ----------------
+def ref_matn(user_id, username):
+    r = str(user_id)
+    stars = DB["ref_stars"].get(r, 0)
+    soni = DB["ref_soni"].get(r, 0)
+    minimal = YECH_VARIANTLAR[0]
+    text = (
+        "👥 Referal dasturi\n\n"
+        "Do'stlaringizni botga taklif qiling va bepul ⭐ Stars ishlang!\n\n"
+        f"🎁 Har bir yangi odam uchun balansingizga {REF_STARS} ⭐ qo'shiladi.\n"
+        f"💸 Minimal yechib olish: {minimal} ⭐\n\n"
+        f"🔗 Sizning havolangiz:\nhttps://t.me/{username}?start=ref_{user_id}\n\n"
+        "Havolani do'stlaringizga yuboring. Ular shu havola orqali botga birinchi marta "
+        "kirsa, sizga ⭐ qo'shiladi.\n\n"
+        f"👥 Taklif qilganlar: {soni} ta\n"
+        f"⭐ Sizning balansingiz: {stars} ⭐"
+    )
+    rows = []
+    if stars >= minimal:
+        rows.append([B(text="💸 Yechib olish", callback_data="ref_yech")])
+    rows.append([B(text="⬅️ Orqaga", callback_data="back")])
+    return text, InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+@dp.callback_query(F.data == "ref")
+async def ref(c: types.CallbackQuery):
+    me = await bot.get_me()
+    text, kb = ref_matn(c.from_user.id, me.username)
+    await c.message.edit_text(text, reply_markup=kb)
+    await c.answer()
+
+
+@dp.callback_query(F.data == "ref_yech")
+async def ref_yech(c: types.CallbackQuery):
+    stars = DB["ref_stars"].get(str(c.from_user.id), 0)
+    rows = [[B(text=f"💸 {n} ⭐", callback_data=f"rw_{n}") for n in YECH_VARIANTLAR[:2]],
+            [B(text=f"💸 {n} ⭐", callback_data=f"rw_{n}") for n in YECH_VARIANTLAR[2:]],
+            [B(text="⬅️ Orqaga", callback_data="ref")]]
+    await c.message.edit_text(
+        f"💸 Yechib olish\n\n⭐ Balansingiz: {stars} ⭐\n\nNecha ⭐ yechmoqchisiz?",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+    await c.answer()
+
+
+@dp.callback_query(F.data.startswith("rw_"))
+async def ref_yech_tanla(c: types.CallbackQuery):
+    n = int(c.data[3:])
+    if n not in YECH_VARIANTLAR:
+        await c.answer()
+        return
+    r = str(c.from_user.id)
+    stars = DB["ref_stars"].get(r, 0)
+    if stars < n:
+        await c.answer(f"Sizda {stars} ⭐ bor. {n} ⭐ uchun yetarli emas ❌", show_alert=True)
+        return
+    DB["ref_stars"][r] = stars - n
+    save()
+    kb = InlineKeyboardMarkup(inline_keyboard=[[B(text="👤 Owner", url=PROFIL)]])
+    await c.message.edit_text(
+        f"✅ {n} ⭐ yechish so'rovi qabul qilindi.\n\n"
+        "✍️ ⭐ Stars ni olish uchun egaga yozing 👇",
+        reply_markup=kb)
+    try:
+        await bot.send_message(
+            ADMIN_ID,
+            f"💸 Stars yechish so'rovi: {n} ⭐\n"
+            f"ID: {c.from_user.id}\n@{c.from_user.username or '-'}")
+    except Exception:
+        pass
+    await c.answer()
+
+
+@dp.message(Command("stars"))
+async def adm_stars(m: types.Message, command: CommandObject):
+    # Admin: /stars ID SON  (SON manfiy bo'lsa ayiradi)
+    if not is_admin(m.from_user):
+        return
+    p = (command.args or "").split()
+    if len(p) != 2 or not p[0].isdigit() or not p[1].lstrip("-").isdigit():
+        await m.answer("Ishlatish: /stars ID SON\nMasalan: /stars 123456789 15")
+        return
+    DB["ref_stars"][p[0]] = DB["ref_stars"].get(p[0], 0) + int(p[1])
+    save()
+    await m.answer(f"✅ Stars balansi: {DB['ref_stars'][p[0]]} ⭐")
+
+
 @dp.callback_query(F.data == "noop")
 async def noop(c: types.CallbackQuery):
     await c.answer()
@@ -639,6 +864,18 @@ async def noop(c: types.CallbackQuery):
 async def back(c: types.CallbackQuery):
     await c.message.edit_text(SALOM, reply_markup=main_menu())
     await c.answer()
+
+
+@dp.message(Command("id"))
+async def my_id(m: types.Message):
+    await m.answer(f"Sizning Telegram ID: {m.from_user.id}")
+
+
+@dp.message(F.photo | F.document)
+async def holatsiz_fayl(m: types.Message):
+    await m.answer(
+        "Chek yuborish uchun avval «💰 Balans» → «➕ Balans to'ldirish» tugmasini bosing, "
+        "keyin chekni yuboring.")
 
 
 async def main():
