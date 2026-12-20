@@ -24,7 +24,7 @@ ISBOT = 'otzivlarstaar'
 
 # To'lov uchun karta ma'lumotlari
 KARTA_RAQAM = "5614 6817 1503 8380"   # o'zingiz yozing
-KARTA_EGASI = "O.H"
+KARTA_EGASI = "O.H cheksiz tolov qabul qilinmaydi"
 
 # Majburiy obuna kanallari (@ siz). Kerak bo'lsa yana qo'shing
 MAJBURIY = ['tengebankim']
@@ -32,6 +32,14 @@ MAJBURIY = ['tengebankim']
 PROFIL = f"https://t.me/{ADMIN}"
 KANAL_LINK = f"https://t.me/{KANAL}"
 ISBOT_LINK = f"https://t.me/{ISBOT}"
+
+# "Bot yasab berish" bo'limidagi har bir tugma uchun alohida kanal
+BOT_KANALLAR = {
+    "referal": "https://t.me/referalichunbot",
+    "reklama": PROFIL,  # reklama kanali linkini shu yerga yozing
+    "savdo": "https://t.me/savdobotyasash",
+    "oyin": "https://t.me/igravoybotyasash",
+}
 
 DB_FILE = "db.json"
 
@@ -43,7 +51,8 @@ SALOM = (
     "💎 Telegram Premium\n"
     "🎮 PUBG UC\n"
     "🔥 PUBG Popularity\n"
-    "🎬 Kinolar\n\n"
+    "🎬 Kinolar\n"
+    "🤖 Bot yasab berish\n\n"
     "✅ Qulay narxlar\n"
     "✅ Tez va ishonchli xizmat\n\n"
     "Kerakli xizmatni quyidan tanlang 👇"
@@ -139,10 +148,14 @@ def pastki_klaviatura():
 
 
 def main_menu():
-    rows = [[B(text=v[0], callback_data=k)] for k, v in BOLIMLAR.items()]
-    rows.append([B(text="🔥 PUBG Popularity", callback_data="pop")])
-    rows.append([B(text="🎬 Kino", callback_data="kino")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [B(text="⭐ Stars", callback_data="stars"),
+         B(text="💎 Premium", callback_data="premium")],
+        [B(text="🎮 PUBG UC", callback_data="uc"),
+         B(text="🔥 Popularity", callback_data="pop")],
+        [B(text="🎬 Kino", callback_data="kino")],
+        [B(text="🤖 Bot yasab berish", callback_data="botyasash")],
+    ])
 
 
 def pastki():
@@ -166,6 +179,16 @@ def pop_menu():
         rows.append([B(text=f"{a} — {pa}", url=KANAL_LINK),
                      B(text=f"{b} — {pb}", url=KANAL_LINK)])
     return InlineKeyboardMarkup(inline_keyboard=rows + pastki())
+
+
+def bot_menu():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [B(text="👥 Referal bot", url=BOT_KANALLAR["referal"]),
+         B(text="📢 Reklama bot", url=BOT_KANALLAR["reklama"])],
+        [B(text="🛒 Savdo bot", url=BOT_KANALLAR["savdo"]),
+         B(text="🎮 O'yin bot", url=BOT_KANALLAR["oyin"])],
+        [B(text="⬅️ Orqaga", callback_data="back")],
+    ])
 
 
 def obuna_menu(yoq):
@@ -415,6 +438,17 @@ async def bolim(c: types.CallbackQuery):
 @dp.callback_query(F.data == "pop")
 async def pop(c: types.CallbackQuery):
     await c.message.edit_text("🔥 PUBG Popularity — paketni tanlang:", reply_markup=pop_menu())
+    await c.answer()
+
+
+@dp.callback_query(F.data == "botyasash")
+async def botyasash(c: types.CallbackQuery):
+    await c.message.edit_text(
+        "🤖 Bot yasab berish\n\n"
+        "💬 Narxlar bot turiga qarab ega bilan kelishiladi.\n\n"
+        "Kerakli bot turini tanlang 👇",
+        reply_markup=bot_menu(),
+    )
     await c.answer()
 
 
