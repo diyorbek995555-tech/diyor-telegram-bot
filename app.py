@@ -17,7 +17,7 @@ logging.basicConfig(level=logging.INFO)
 # Tokenni kodga yozmang: muhit o'zgaruvchisi BOT_TOKEN ga kiriting.
 # Pydroid'da sinash uchun ikkinchi qator o'rniga vaqtincha yozishingiz mumkin,
 # lekin GitHub'ga yuklashdan oldin uni o'chiring.
-TOKEN = "9021755533:AAHiKQxUErYYFfBh3WqSQW5W-w5KSYNphQ0"
+TOKEN = "9021755533:" 9021755533:AAHrvKMLFuLLpzxLCbB5deGHJlMYa-1tvWk"
 ADMIN = 'boezl'
 ADMIN_ID = 8853711771   # admin Telegram ID (cheklar shu akkauntga keladi)
 KANAL = 'tengebankim'
@@ -53,7 +53,8 @@ SALOM = (
     "🎮 PUBG UC\n"
     "🔥 PUBG Popularity\n"
     "🎬 Kinolar\n"
-    "🤖 Bot yasab berish\n\n"
+    "🤖 Bot yasab berish\n"
+    "🌐 VPN\n\n"
     "✅ Qulay narxlar\n"
     "✅ Tez va ishonchli xizmat\n\n"
     "Kerakli xizmatni quyidan tanlang 👇"
@@ -158,6 +159,7 @@ def main_menu():
          B(text="🔥 Popularity", callback_data="pop")],
         [B(text="🎬 Kino", callback_data="kino")],
         [B(text="🤖 Bot yasab berish", callback_data="botyasash")],
+        [B(text="🌐 VPN olish", callback_data="vpn")],
     ])
 
 
@@ -190,6 +192,14 @@ def bot_menu():
          B(text="📢 Reklama bot", url=BOT_KANALLAR["reklama"])],
         [B(text="🛒 Savdo bot", url=BOT_KANALLAR["savdo"]),
          B(text="🎮 O'yin bot", url=BOT_KANALLAR["oyin"])],
+        [B(text="⬅️ Orqaga", callback_data="back")],
+    ])
+
+
+def vpn_menu():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [B(text="🌐 VPN 1 — 2 kun — 4 000 so'm", url=PROFIL)],
+        [B(text="🌐 VPN 2 — 2 kun — 4 000 so'm", url=PROFIL)],
         [B(text="⬅️ Orqaga", callback_data="back")],
     ])
 
@@ -531,6 +541,17 @@ async def botyasash(c: types.CallbackQuery):
         "💬 Narxlar bot turiga qarab ega bilan kelishiladi.\n\n"
         "Kerakli bot turini tanlang 👇",
         reply_markup=bot_menu(),
+    )
+    await c.answer()
+
+
+@dp.callback_query(F.data == "vpn")
+async def vpn(c: types.CallbackQuery):
+    await c.message.edit_text(
+        "🌐 VPN olish\n\n"
+        "📱 Happ uchun\n\n"
+        "Kerakli VPN ni tanlang 👇",
+        reply_markup=vpn_menu(),
     )
     await c.answer()
 
