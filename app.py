@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import html
 import os
 
 from aiogram import Bot, Dispatcher, F, types
@@ -17,18 +18,18 @@ logging.basicConfig(level=logging.INFO)
 # Tokenni kodga yozmang: muhit o'zgaruvchisi BOT_TOKEN ga kiriting.
 # Pydroid'da sinash uchun ikkinchi qator o'rniga vaqtincha yozishingiz mumkin,
 # lekin GitHub'ga yuklashdan oldin uni o'chiring.
-TOKEN = "9021755533:" 9021755533:AAHrvKMLFuLLpzxLCbB5deGHJlMYa-1tvWk"
+TOKEN = "9021755533:AAHrvKMLFuLLpzxLCbB5deGHJlMYa-1tvWk"
 ADMIN = 'boezl'
 ADMIN_ID = 8853711771   # admin Telegram ID (cheklar shu akkauntga keladi)
 KANAL = 'tengebankim'
 ISBOT = 'otzivlarstaar'
 
 # To'lov uchun karta ma'lumotlari
-KARTA_RAQAM = "0000 0000 0000 0000"   # o'zingiz yozing
+KARTA_RAQAM = "5614 6817 1503 8380"   # o'zingiz yozing
 KARTA_EGASI = "O.H"
 
 # Majburiy obuna kanallari (@ siz). Kerak bo'lsa yana qo'shing
-MAJBURIY = ['tengebankim']
+MAJBURIY = ['e_bolimining_marvaridi_3_fasl_2']
 
 PROFIL = f"https://t.me/{ADMIN}"
 KANAL_LINK = f"https://t.me/{KANAL}"
@@ -40,6 +41,18 @@ BOT_KANALLAR = {
     "reklama": PROFIL,  # reklama kanali linkini shu yerga yozing
     "savdo": "https://t.me/savdobotyasash",
     "oyin": "https://t.me/igravoybotyasash",
+}
+
+# VPN kodlari (Happ uchun). Yangi VPN qo'shish uchun shu yerga yana bir qator yozing
+VPNLAR = {
+    "1": {
+        "nom": "VPN 1", "kun": 2, "narx": 4000,
+        "kod": "happ://crypt4/hMOxpBaB+/Ic8DhP35QlhfrVLu30neWzGp2R9cRTtIJhyWqESnAqx0mbExEsnTRyaLCoR+73VdyFgdPe+TooFzoa36HYYfekaAezvmvdxiYFuMENaV0ZhFAN9zy9T6nOP1peaB0LHkIGSKa/FPyh5Y/y8huus+Qwa6Oh6IM+Nw0g3j5q2tlOB3jaxNBMuqtTTuJrByt7G5muZr6OQMs/K2VzG7Q+mhBdyfNcLGUqSQORDEaJjbID4RY8KCvcR3d4QfFrEdSb7HuA9mEVVVD8Y2d9Y5+bGSk22eARPjaeAl3Do1i+0lQZbWBkyHX2B+hzTJ8HSaNnF4cWvs8rcYmMXAkyXm7dxe5bXX6e8HTq/nK3q3LDZmwH4CNFCumMJXEGa5DElg1UU4E7ZkKGVkStMf0qUc75CHY4DUTVC63GrAR1TJVInV0T6IpQe6QcF/wSwBaBK4yNKOqGICMNULWCZ+bvyE2SFD7VPb6htYFLsh3zuOtdaxMYwVo/YMW2XlyCTQ3emvR7cqX6MwvdEHzsfmbCwMzDZMxMKboHjHoUF0Tp/pUtnNctL+tTIoIrvhwLQkrTT6ozx749O4ODVnLzyCtB1Mb34nqoUkp1UfV9bZ/Sv9+pucD8yw2wA2QFNm3c0w/B9WODNqVVYnmJ6jwr9D/GlNXGch7cOTur/huuEaY=",
+    },
+    "2": {
+        "nom": "VPN 2", "kun": 2, "narx": 4000,
+        "kod": "happ://crypt4/yHj30TvsX3slv9bXV0VxEVw0l7kVLckwi+qij46WOIVh5HZwZi1oPw/YovFRClihUH67XJIQLLQ4HMwp4V/pa7eMq/EWZwuGe+ZYBMnXDkDTb/pjvLxW0DcvSECQIZL4NL4gCfr4Xw3d/fMzleM7Ne0OgXSxY+yvQZnMQB32K0gigLE12I6o/Xi5TOcgIoDhE/rAEFzH9E9HCsfjqRM7P/7i3j7NAZltToiqAaz/7WQ9kn7kBgysxjs6ntyZ2AplVdjbNl82M2ZMgQhDXnOkJBYqUQIaUVPBla8kR5A8zs7WwwbeB6uDRrdfJtFxAt8W639hZSRbP8a9Tj0xtx50tVSygUB/7Rt+un/FANW/Dy/xwW10OlOBprxOXAsgwQkLuBRDuTCq8ivmukzVHk5pZ9BWndHxS7NpyS8bFOb3AbnIZUbqR34sV8RXBbh/pfJmcmQvNTnXDXKFp8oUkBUug+MJgTYcTkEdGUoFCDlazYoptbreWXouB/vtX81Lu2nFEeXMTn8UTH9Mqw8qIm0KT5HKfJt4MwJhIX2rdGDqzCtpuA3CO9Ext7WSJmOLATZ2IY/m+MrSizeHj5DaLvb04IYmD7jd7DBM7YqSGYvQblqKlhqdTHefYjkNmtlDgLe9cyfEcdqo12So4Nxn5R/EolOdIbCbWRrUj2RCZTAE7PU=",
+    },
 }
 
 DB_FILE = "db.json"
@@ -197,11 +210,10 @@ def bot_menu():
 
 
 def vpn_menu():
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [B(text="🌐 VPN 1 — 2 kun — 4 000 so'm", url=PROFIL)],
-        [B(text="🌐 VPN 2 — 2 kun — 4 000 so'm", url=PROFIL)],
-        [B(text="⬅️ Orqaga", callback_data="back")],
-    ])
+    rows = [[B(text=f"🌐 {v['nom']} — {v['kun']} kun — {som(v['narx'])} so'm",
+               callback_data=f"vpn_{k}")] for k, v in VPNLAR.items()]
+    rows.append([B(text="⬅️ Orqaga", callback_data="back")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def obuna_menu(yoq):
@@ -553,6 +565,68 @@ async def vpn(c: types.CallbackQuery):
         "Kerakli VPN ni tanlang 👇",
         reply_markup=vpn_menu(),
     )
+    await c.answer()
+
+
+@dp.callback_query(F.data.startswith("vpn_"))
+async def vpn_tanla(c: types.CallbackQuery):
+    v = VPNLAR.get(c.data[4:])
+    if not v:
+        await c.answer("VPN topilmadi", show_alert=True)
+        return
+    bal = DB["balans"].get(str(c.from_user.id), 0)
+    nom = f"{v['nom']} — {v['kun']} kun — {som(v['narx'])} so'm"
+    if bal < v["narx"]:
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [B(text="➕ Balans to'ldirish", callback_data="topup")],
+            [B(text="⬅️ Orqaga", callback_data="vpn")],
+        ])
+        text = (f"🌐 {nom}\n\n💰 Balansingiz: {som(bal)} so'm\n"
+                "❌ Balans yetarli emas. Avval balansni to'ldiring.")
+    else:
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [B(text=f"✅ Tasdiqlash — {som(v['narx'])} so'm", callback_data=f"vpnok_{c.data[4:]}")],
+            [B(text="❌ Bekor qilish", callback_data="vpn")],
+        ])
+        text = (f"🌐 {nom}\n\n💰 Balansingiz: {som(bal)} so'm\n\n"
+                f"Balansdan {som(v['narx'])} so'm yechiladi. Tasdiqlaysizmi?")
+    await c.message.edit_text(text, reply_markup=kb)
+    await c.answer()
+
+
+@dp.callback_query(F.data.startswith("vpnok_"))
+async def vpn_tasdiq(c: types.CallbackQuery):
+    k = c.data[6:]
+    v = VPNLAR.get(k)
+    if not v:
+        await c.answer("VPN topilmadi", show_alert=True)
+        return
+    uid = str(c.from_user.id)
+    bal = DB["balans"].get(uid, 0)
+    if bal < v["narx"]:
+        await c.answer("Balans yetarli emas ❌", show_alert=True)
+        return
+
+    DB["balans"][uid] = bal - v["narx"]
+    DB.setdefault("vpn_sotuv", []).append({"uid": c.from_user.id, "vpn": k})
+    save()
+
+    await c.message.edit_text(
+        f"✅ To'lov qabul qilindi: {som(v['narx'])} so'm yechildi.\n"
+        f"💰 Qolgan balans: {som(DB['balans'][uid])} so'm")
+    await c.message.answer(
+        f"🌐 <b>{v['nom']}</b> — {v['kun']} kun\n\n"
+        f"<code>{html.escape(v['kod'])}</code>\n\n"
+        "Kodni bosib nusxalang va Happ ilovasiga qo'shing.",
+        parse_mode="HTML",
+    )
+    try:
+        await bot.send_message(
+            ADMIN_ID,
+            f"🌐 VPN sotildi: {v['nom']} — {som(v['narx'])} so'm\n"
+            f"ID: {c.from_user.id}\n@{c.from_user.username or '-'}")
+    except Exception:
+        pass
     await c.answer()
 
 
