@@ -172,6 +172,12 @@ class AdmS(StatesGroup):
     del_kod = State()
     bal_id = State()
     bal_sum = State()
+    nk = State()
+    ny = State()
+    st_id = State()
+    st_sum = State()
+    info_id = State()
+    xabar = State()
 
 
 # ---------------- KLAVIATURALAR ----------------
@@ -248,10 +254,16 @@ def obuna_menu(yoq):
 
 def adm_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [B(text="➕ Kino qo'shish", callback_data="a_add")],
-        [B(text="🗑 Kino o'chirish", callback_data="a_del")],
-        [B(text="💰 Balans qo'shish", callback_data="a_bal")],
-        [B(text="📊 Statistika", callback_data="a_stat")],
+        [B(text="➕ Kino qo'shish", callback_data="a_add"),
+         B(text="🗑 Kino o'chirish", callback_data="a_del")],
+        [B(text="🎬 Kinolar ro'yxati", callback_data="a_list"),
+         B(text="💵 Kino narxi", callback_data="a_narx")],
+        [B(text="💰 Balans ±", callback_data="a_bal"),
+         B(text="⭐ Stars ±", callback_data="a_stars")],
+        [B(text="🔍 Foydalanuvchi ma'lumoti", callback_data="a_info")],
+        [B(text="📣 Hammaga xabar yuborish", callback_data="a_xabar")],
+        [B(text="📱 Nomerlar", callback_data="a_nomer"),
+         B(text="📊 Statistika", callback_data="a_stat")],
     ])
 
 
@@ -465,6 +477,45 @@ async def admin(m: types.Message, state: FSMContext):
     await m.answer("🛠 Admin panel", reply_markup=adm_menu())
 
 
+def kino_qatori(kod, k):
+    narx = k.get("narx", 0)
+    narx_t = f"🔒 {som(narx)} so'm" if narx > 0 else "🆓 bepul"
+    tur = "🎞" if k["type"] == "video" else "📄"
+    return f"{tur} {kod} — {narx_t}"
+
+
+def statistika_matn():
+    k = DB["kinolar"]
+    pullik = sum(1 for x in k.values() if x.get("narx", 0) > 0)
+    jami_nomer = sum(len(v) for v in NOMERLAR.values())
+    return (
+        "📊 Statistika\n\n"
+        f"👥 Foydalanuvchilar: {len(DB['users'])}\n"
+        f"🎬 Kinolar: {len(k)} (🔒 pullik: {pullik}, 🆓 bepul: {len(k) - pullik})\n"
+        f"💰 Mijozlar balansi jami: {som(sum(DB['balans'].values()))} so'm\n"
+        f"🌐 VPN sotilgan: {len(DB.get('vpn_sotuv', []))} ta\n"
+        f"📱 Nomerlar: {len(DB['nomer_sotilgan'])}/{jami_nomer} sotilgan\n"
+        f"👥 Taklif qilinganlar jami: {sum(DB['ref_soni'].values())}\n"
+        f"⭐ Referal Stars (yechilmagan): {sum(DB['ref_stars'].values())}"
+    )
+
+
+def nomer_holat():
+    qator = ["📱 Nomerlar holati\n"]
+    rows = []
+    for tur, lst in NOMERLAR.items():
+        qator.append(f"\n{NOMER_TUR[tur]}:")
+        for n in lst:
+            sotilgan = n["id"] in DB["nomer_sotilgan"]
+            holat = "❌ sotilgan" if sotilgan else "🟢 sotuvda"
+            qator.append(f"{n['bayroq']} {n['raqam']} — {som(n['narx'])} so'm — {holat}")
+            if sotilgan:
+                rows.append([B(text=f"♻️ {n['raqam']} ni qayta sotuvga qo'yish",
+                               callback_data=f"a_nq_{n['id']}")])
+    rows.append([B(text="⬅️ Admin panel", callback_data="a_menu")])
+    return "\n".join(qator), InlineKeyboardMarkup(inline_keyboard=rows)
+
+
 @dp.callback_query(F.data.startswith("a_"))
 async def adm_cb(c: types.CallbackQuery, state: FSMContext):
     if not is_admin(c.from_user):
@@ -479,11 +530,131 @@ async def adm_cb(c: types.CallbackQuery, state: FSMContext):
         await c.message.answer("O'chiriladigan kino kodini yuboring:")
     elif d == "a_bal":
         await state.set_state(AdmS.bal_id)
-        await c.message.answer("Foydalanuvchi ID sini yuboring:")
-    elif d == "a_stat":
+        await c.message.answer("💰 Balans: foydalanuvchi ID sini yuboring:")
+    elif d == "a_stars":
+        await state.set_state(AdmS.st_id)
+        await c.message.answer("⭐ Stars: foydalanuvchi ID sini yuboring:")
+    elif d == "a_info":
+        await state.set_state(AdmS.info_id)
+        await c.message.answer("🔍 Foydalanuvchi ID sini yuboring:")
+    elif d == "a_narx":
+        await state.set_state(AdmS.nk)
+        await c.message.answer("💵 Narxi o'zgaradigan kino kodini yuboring:")
+    elif d == "a_xabar":
+        await state.set_state(AdmS.xabar)
         await c.message.answer(
-            f"👥 Foydalanuvchilar: {len(DB['users'])}\n🎬 Kinolar: {len(DB['kinolar'])}")
+            "📣 Yuboriladigan xabarni yozing (matn, rasm yoki video bo'lishi mumkin).\n"
+            "⚠️ U darhol hamma foydalanuvchiga yuboriladi.\n"
+            "Bekor qilish uchun /admin bosing.")
+    elif d == "a_list":
+        if not DB["kinolar"]:
+            await c.message.answer("Hozircha kino yo'q.")
+        else:
+            qatorlar = [kino_qatori(kod, k) for kod, k in DB["kinolar"].items()]
+            await c.message.answer(
+                f"🎬 Kinolar ({len(qatorlar)} ta):\n\n" + "\n".join(qatorlar[:60])
+                + ("\n..." if len(qatorlar) > 60 else ""))
+    elif d == "a_nomer":
+        text, kb = nomer_holat()
+        await c.message.answer(text, reply_markup=kb)
+    elif d.startswith("a_nq_"):
+        nid = d[5:]
+        if nid in DB["nomer_sotilgan"]:
+            DB["nomer_sotilgan"].remove(nid)
+            save()
+        text, kb = nomer_holat()
+        await c.message.edit_text(text, reply_markup=kb)
+    elif d == "a_menu":
+        await c.message.edit_text("🛠 Admin panel", reply_markup=adm_menu())
+    elif d == "a_stat":
+        await c.message.answer(statistika_matn())
     await c.answer()
+
+
+@dp.message(AdmS.nk, F.text)
+async def adm_nk(m: types.Message, state: FSMContext):
+    kod = m.text.strip()
+    k = DB["kinolar"].get(kod)
+    if not k:
+        await m.answer("❌ Bunday kod yo'q. Qayta yuboring:")
+        return
+    await state.update_data(kod=kod)
+    await state.set_state(AdmS.ny)
+    await m.answer(f"{kino_qatori(kod, k)}\n\nYangi narxni yozing (so'm). Bepul uchun 0:")
+
+
+@dp.message(AdmS.ny, F.text)
+async def adm_ny(m: types.Message, state: FSMContext):
+    t = m.text.strip().replace(" ", "")
+    if not t.isdigit():
+        await m.answer("Faqat raqam yuboring (masalan 5000 yoki 0):")
+        return
+    kod = (await state.get_data())["kod"]
+    DB["kinolar"][kod]["narx"] = int(t)
+    save()
+    await state.clear()
+    await m.answer(f"✅ Yangilandi: {kino_qatori(kod, DB['kinolar'][kod])}")
+
+
+@dp.message(AdmS.st_id, F.text)
+async def adm_st_id(m: types.Message, state: FSMContext):
+    if not m.text.strip().isdigit():
+        await m.answer("Faqat raqam yuboring:")
+        return
+    await state.update_data(uid=m.text.strip())
+    await state.set_state(AdmS.st_sum)
+    await m.answer("Necha ⭐ qo'shamiz? Ayirish uchun minus bilan yozing (masalan -15):")
+
+
+@dp.message(AdmS.st_sum, F.text)
+async def adm_st_sum(m: types.Message, state: FSMContext):
+    t = m.text.strip().replace(" ", "")
+    if not t.lstrip("-").isdigit():
+        await m.answer("Faqat raqam yuboring:")
+        return
+    uid = (await state.get_data())["uid"]
+    DB["ref_stars"][uid] = DB["ref_stars"].get(uid, 0) + int(t)
+    save()
+    await state.clear()
+    await m.answer(f"✅ Stars balansi: {DB['ref_stars'][uid]} ⭐")
+    try:
+        await bot.send_message(int(uid), f"⭐ Stars balansingiz yangilandi: {DB['ref_stars'][uid]} ⭐")
+    except Exception:
+        pass
+
+
+@dp.message(AdmS.info_id, F.text)
+async def adm_info(m: types.Message, state: FSMContext):
+    t = m.text.strip()
+    if not t.isdigit():
+        await m.answer("Faqat raqam yuboring:")
+        return
+    await state.clear()
+    vpn_soni = sum(1 for x in DB.get("vpn_sotuv", []) if str(x["uid"]) == t)
+    await m.answer(
+        f"🔍 Foydalanuvchi: {t}\n\n"
+        f"Botda: {'✅ bor' if int(t) in DB['users'] else '❌ yo`q'}\n"
+        f"💰 Balans: {som(DB['balans'].get(t, 0))} so'm\n"
+        f"⭐ Referal Stars: {DB['ref_stars'].get(t, 0)} ⭐\n"
+        f"👥 Taklif qilgan: {DB['ref_soni'].get(t, 0)} ta\n"
+        f"🎬 Sotib olgan pullik kinolar: {len(DB['sotib'].get(t, []))} ta\n"
+        f"🌐 Sotib olgan VPN: {vpn_soni} ta")
+
+
+@dp.message(AdmS.xabar)
+async def adm_xabar(m: types.Message, state: FSMContext):
+    await state.clear()
+    users = list(DB["users"])
+    await m.answer(f"📣 Yuborilmoqda... ({len(users)} ta foydalanuvchi)")
+    ok = xato = 0
+    for u in users:
+        try:
+            await bot.copy_message(u, m.chat.id, m.message_id)
+            ok += 1
+        except Exception:
+            xato += 1
+        await asyncio.sleep(0.05)
+    await m.answer(f"✅ Yuborildi: {ok}\n❌ Yetib bormadi: {xato}")
 
 
 @dp.message(AdmS.fayl, F.video | F.document)
@@ -541,7 +712,7 @@ async def adm_bal_id(m: types.Message, state: FSMContext):
         return
     await state.update_data(uid=m.text.strip())
     await state.set_state(AdmS.bal_sum)
-    await m.answer("Summani yuboring (so'm):")
+    await m.answer("Summani yuboring (so'm). Ayirish uchun minus bilan yozing, masalan -5000:")
 
 
 @dp.message(AdmS.bal_sum, F.text)
