@@ -96,11 +96,12 @@ def load():
             d.setdefault("kinolar", {})
             d.setdefault("balans", {})
             d.setdefault("users", [])
+            d.setdefault("sotib", {})
             d.setdefault("admin_id", None)
             return d
         except Exception as e:
             logging.warning(f"db.json o'qib bo'lmadi: {e}")
-    return {"kinolar": {}, "balans": {}, "users": [], "admin_id": None}
+    return {"kinolar": {}, "balans": {}, "users": [], "sotib": {}, "admin_id": None}
 
 
 def save():
@@ -131,6 +132,7 @@ class TopupS(StatesGroup):
 class AdmS(StatesGroup):
     fayl = State()
     kod = State()
+    narx = State()
     del_kod = State()
     bal_id = State()
     bal_sum = State()
@@ -276,17 +278,78 @@ async def kino(c: types.CallbackQuery, state: FSMContext):
     await c.answer()
 
 
+async def kino_yubor(msg: types.Message, k):
+    if k["type"] == "video":
+        await msg.answer_video(k["id"], caption=k.get("cap"))
+    else:
+        await msg.answer_document(k["id"], caption=k.get("cap"))
+
+
 @dp.message(KinoS.kod, F.text)
 async def kino_kod(m: types.Message, state: FSMContext):
-    k = DB["kinolar"].get(m.text.strip())
+    kod = m.text.strip()
+    k = DB["kinolar"].get(kod)
     if not k:
         await m.answer("❌ Bunday kod topilmadi. Qayta yuboring:")
         return
     await state.clear()
-    if k["type"] == "video":
-        await m.answer_video(k["id"], caption=k.get("cap"))
-    else:
-        await m.answer_document(k["id"], caption=k.get("cap"))
+
+    narx = k.get("narx", 0)
+    uid = str(m.from_user.id)
+    olingan = kod in DB["sotib"].get(uid, [])
+
+    # Pullik kino: admin va avval sotib olganlar uchun bepul
+    if narx > 0 and not olingan and not is_admin(m.from_user):
+        bal = DB["balans"].get(uid, 0)
+        if bal < narx:
+            kb = InlineKeyboardMarkup(inline_keyboard=[
+                [B(text="➕ Balans to'ldirish", callback_data="topup")]])
+            await m.answer(
+                f"🔒 Bu kino pullik: {som(narx)} so'm\n"
+                f"💰 Balansingiz: {som(bal)} so'm — yetarli emas.",
+                reply_markup=kb,
+            )
+        else:
+            kb = InlineKeyboardMarkup(inline_keyboard=[
+                [B(text=f"✅ Sotib olish — {som(narx)} so'm", callback_data=f"buy_{kod}")]])
+            await m.answer(
+                f"🔒 Bu kino pullik: {som(narx)} so'm\n"
+                f"💰 Balansingiz: {som(bal)} so'm\n\n"
+                "Sotib olasizmi?",
+                reply_markup=kb,
+            )
+        return
+
+    await kino_yubor(m, k)
+
+
+@dp.callback_query(F.data.startswith("buy_"))
+async def kino_sotib(c: types.CallbackQuery):
+    kod = c.data[4:]
+    k = DB["kinolar"].get(kod)
+    if not k:
+        await c.answer("Kino topilmadi", show_alert=True)
+        return
+    uid = str(c.from_user.id)
+    narx = k.get("narx", 0)
+
+    if kod in DB["sotib"].get(uid, []):
+        await kino_yubor(c.message, k)
+        await c.answer()
+        return
+
+    bal = DB["balans"].get(uid, 0)
+    if bal < narx:
+        await c.answer("Balansingiz yetarli emas ❌", show_alert=True)
+        return
+
+    DB["balans"][uid] = bal - narx
+    DB["sotib"].setdefault(uid, []).append(kod)
+    save()
+    await c.message.edit_text(
+        f"✅ {som(narx)} so'm yechildi. Qolgan balans: {som(DB['balans'][uid])} so'm")
+    await kino_yubor(c.message, k)
+    await c.answer()
 
 
 # ---------------- BALANS ----------------
@@ -375,12 +438,29 @@ async def adm_fayl(m: types.Message, state: FSMContext):
 
 @dp.message(AdmS.kod, F.text)
 async def adm_kod(m: types.Message, state: FSMContext):
+    await state.update_data(kod=m.text.strip())
+    await state.set_state(AdmS.narx)
+    await m.answer(
+        "💵 Kino narxini yozing (so'm).\n"
+        "Pullik bo'lsa: 5000\n"
+        "Bepul bo'lsa: 0"
+    )
+
+
+@dp.message(AdmS.narx, F.text)
+async def adm_narx(m: types.Message, state: FSMContext):
+    t = m.text.strip().replace(" ", "")
+    if not t.isdigit():
+        await m.answer("Faqat raqam yuboring (masalan 5000 yoki 0):")
+        return
+    narx = int(t)
     d = await state.get_data()
-    kod = m.text.strip()
-    DB["kinolar"][kod] = {"id": d["id"], "type": d["type"], "cap": d.get("cap")}
+    kod = d["kod"]
+    DB["kinolar"][kod] = {"id": d["id"], "type": d["type"], "cap": d.get("cap"), "narx": narx}
     save()
     await state.clear()
-    await m.answer(f"✅ Kino qo'shildi. Kod: {kod}")
+    holat = f"🔒 Pullik — {som(narx)} so'm" if narx > 0 else "🆓 Bepul"
+    await m.answer(f"✅ Kino qo'shildi.\nKod: {kod}\n{holat}")
 
 
 @dp.message(AdmS.del_kod, F.text)
