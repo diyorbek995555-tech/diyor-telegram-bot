@@ -18,7 +18,7 @@ logging.basicConfig(level=logging.INFO)
 # Tokenni kodga yozmang: muhit o'zgaruvchisi BOT_TOKEN ga kiriting.
 # Pydroid'da sinash uchun ikkinchi qator o'rniga vaqtincha yozishingiz mumkin,
 # lekin GitHub'ga yuklashdan oldin uni o'chiring.
-TOKEN = ""
+TOKEN = "9021755533:AAECkbCMr3QaGpZPwZ5LvY4X_eKrSE1Z99A"
 ADMIN = 'boezl'
 ADMIN_ID = 8853711771   # admin Telegram ID (cheklar shu akkauntga keladi)
 KANAL = 'tengebankim'
