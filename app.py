@@ -21,7 +21,7 @@ logging.basicConfig(level=logging.INFO)
 TOKEN = "9021755533:AAECkbCMr3QaGpZPwZ5LvY4X_eKrSE1Z99A"
 ADMIN = 'boezl'
 ADMIN_ID = 8853711771   # admin Telegram ID (cheklar shu akkauntga keladi)
-KANAL = 'tengebankim'
+KANAL = 'e_bolimining_marvaridi_3_fasl_2'
 ISBOT = 'otzivlarstaar'
 
 # To'lov uchun karta ma'lumotlari
@@ -29,7 +29,7 @@ KARTA_RAQAM = "5614 6817 1503 8380"   # o'zingiz yozing
 KARTA_EGASI = "O.H"
 
 # Majburiy obuna kanallari (@ siz). Kerak bo'lsa yana qo'shing
-MAJBURIY = ['tengebankim']
+MAJBURIY = ['e_bolimining_marvaridi_3_fasl_2']
 
 PROFIL = f"https://t.me/{ADMIN}"
 KANAL_LINK = f"https://t.me/{KANAL}"
