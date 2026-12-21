@@ -18,7 +18,7 @@ logging.basicConfig(level=logging.INFO)
 # Tokenni kodga yozmang: muhit o'zgaruvchisi BOT_TOKEN ga kiriting.
 # Pydroid'da sinash uchun ikkinchi qator o'rniga vaqtincha yozishingiz mumkin,
 # lekin GitHub'ga yuklashdan oldin uni o'chiring.
-TOKEN = "9021755533:AAHrvKMLFuLLpzxLCbB5deGHJlMYa-1tvWk"
+TOKEN = ""
 ADMIN = 'boezl'
 ADMIN_ID = 8853711771   # admin Telegram ID (cheklar shu akkauntga keladi)
 KANAL = 'tengebankim'
@@ -82,6 +82,7 @@ SALOM = (
     "🎮 PUBG UC\n"
     "🔥 PUBG Popularity\n"
     "🎬 Kinolar\n"
+    "🎮 O'yin izla\n"
     "🤖 Bot yasab berish\n"
     "🌐 VPN\n"
     "📱 Nomer sotib olish\n"
@@ -133,11 +134,12 @@ def load():
             d.setdefault("ref_soni", {})
             d.setdefault("nomer_sotilgan", [])
             d.setdefault("admin_id", None)
+            d.setdefault("oyinlar", {})
             return d
         except Exception as e:
             logging.warning(f"db.json o'qib bo'lmadi: {e}")
     return {"kinolar": {}, "balans": {}, "users": [], "sotib": {}, "ref_stars": {}, "ref_soni": {},
-            "nomer_sotilgan": [], "admin_id": None}
+            "nomer_sotilgan": [], "admin_id": None, "oyinlar": {}}
 
 
 def save():
@@ -165,6 +167,10 @@ class TopupS(StatesGroup):
     chek = State()
 
 
+class OyinS(StatesGroup):
+    kod = State()
+
+
 class AdmS(StatesGroup):
     fayl = State()
     kod = State()
@@ -178,6 +184,9 @@ class AdmS(StatesGroup):
     st_sum = State()
     info_id = State()
     xabar = State()
+    oy_fayl = State()
+    oy_kod = State()
+    oy_del = State()
 
 
 # ---------------- KLAVIATURALAR ----------------
@@ -199,6 +208,7 @@ def main_menu():
         [B(text="🎮 PUBG UC", callback_data="uc"),
          B(text="🔥 Popularity", callback_data="pop")],
         [B(text="🎬 Kino", callback_data="kino")],
+        [B(text="🎮 O'yin izla", callback_data="oyin_izla")],
         [B(text="🤖 Bot yasab berish", callback_data="botyasash")],
         [B(text="🌐 VPN olish", callback_data="vpn")],
         [B(text="📱 Nomer sotib olish", callback_data="nomer")],
@@ -262,6 +272,9 @@ def adm_menu():
          B(text="⭐ Stars ±", callback_data="a_stars")],
         [B(text="🔍 Foydalanuvchi ma'lumoti", callback_data="a_info")],
         [B(text="📣 Hammaga xabar yuborish", callback_data="a_xabar")],
+        [B(text="🎮 O'yin qo'shish", callback_data="a_oadd"),
+         B(text="🗑 O'yin o'chirish", callback_data="a_odel")],
+        [B(text="🎮 O'yinlar ro'yxati", callback_data="a_olist")],
         [B(text="📱 Nomerlar", callback_data="a_nomer"),
          B(text="📊 Statistika", callback_data="a_stat")],
     ])
@@ -424,6 +437,60 @@ async def kino_sotib(c: types.CallbackQuery):
     await c.answer()
 
 
+# ---------------- O'YIN IZLA ----------------
+@dp.callback_query(F.data == "oyin_izla")
+async def oyin_izla(c: types.CallbackQuery, state: FSMContext):
+    yoq = await obuna_yoq(c.from_user.id)
+    if yoq:
+        await c.answer("Avval kanalga obuna bo'ling ❌", show_alert=True)
+        return
+    await state.set_state(OyinS.kod)
+    await c.message.answer("🎮 O'yin kodini yozing (masalan: 1):")
+    await c.answer()
+
+
+@dp.message(OyinS.kod, F.text)
+async def oyin_kod(m: types.Message, state: FSMContext):
+    o = DB["oyinlar"].get(m.text.strip())
+    if not o:
+        await m.answer("❌ Bunday kod topilmadi. Qayta yuboring:")
+        return
+    await state.clear()
+    await m.answer_document(o["id"], caption=o.get("cap"))
+
+
+@dp.message(AdmS.oy_fayl, F.document)
+async def adm_oy_fayl(m: types.Message, state: FSMContext):
+    await state.update_data(oid=m.document.file_id, ocap=m.caption)
+    await state.set_state(AdmS.oy_kod)
+    await m.answer("Endi shu o'yin uchun kod yozing (masalan: 1):")
+
+
+@dp.message(AdmS.oy_fayl)
+async def adm_oy_fayl_xato(m: types.Message):
+    await m.answer("APK ni «Fayl» (document) sifatida yuboring 📎")
+
+
+@dp.message(AdmS.oy_kod, F.text)
+async def adm_oy_kod(m: types.Message, state: FSMContext):
+    kod = m.text.strip()
+    d = await state.get_data()
+    DB["oyinlar"][kod] = {"id": d["oid"], "cap": d.get("ocap")}
+    save()
+    await state.clear()
+    await m.answer(f"✅ O'yin qo'shildi. Kod: {kod}")
+
+
+@dp.message(AdmS.oy_del, F.text)
+async def adm_oy_del(m: types.Message, state: FSMContext):
+    if DB["oyinlar"].pop(m.text.strip(), None):
+        save()
+        await m.answer("🗑 O'chirildi.")
+    else:
+        await m.answer("Bunday kod yo'q.")
+    await state.clear()
+
+
 # ---------------- BALANS ----------------
 @dp.message(F.text == "💰 Balans")
 async def balans(m: types.Message, state: FSMContext):
@@ -492,6 +559,7 @@ def statistika_matn():
         "📊 Statistika\n\n"
         f"👥 Foydalanuvchilar: {len(DB['users'])}\n"
         f"🎬 Kinolar: {len(k)} (🔒 pullik: {pullik}, 🆓 bepul: {len(k) - pullik})\n"
+        f"🎮 O'yinlar: {len(DB['oyinlar'])}\n"
         f"💰 Mijozlar balansi jami: {som(sum(DB['balans'].values()))} so'm\n"
         f"🌐 VPN sotilgan: {len(DB.get('vpn_sotuv', []))} ta\n"
         f"📱 Nomerlar: {len(DB['nomer_sotilgan'])}/{jami_nomer} sotilgan\n"
@@ -546,6 +614,19 @@ async def adm_cb(c: types.CallbackQuery, state: FSMContext):
             "📣 Yuboriladigan xabarni yozing (matn, rasm yoki video bo'lishi mumkin).\n"
             "⚠️ U darhol hamma foydalanuvchiga yuboriladi.\n"
             "Bekor qilish uchun /admin bosing.")
+    elif d == "a_oadd":
+        await state.set_state(AdmS.oy_fayl)
+        await c.message.answer("🎮 APK faylni «Fayl» sifatida yuboring:")
+    elif d == "a_odel":
+        await state.set_state(AdmS.oy_del)
+        await c.message.answer("O'chiriladigan o'yin kodini yuboring:")
+    elif d == "a_olist":
+        if not DB["oyinlar"]:
+            await c.message.answer("Hozircha o'yin yo'q.")
+        else:
+            q = [f"🎮 {kod} — {o.get('cap') or 'nomsiz'}"
+                 for kod, o in DB["oyinlar"].items()]
+            await c.message.answer(f"🎮 O'yinlar ({len(q)} ta):\n\n" + "\n".join(q[:60]))
     elif d == "a_list":
         if not DB["kinolar"]:
             await c.message.answer("Hozircha kino yo'q.")
